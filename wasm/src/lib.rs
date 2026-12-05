@@ -122,7 +122,7 @@ fn decompress_traced(algorithm: &impl Decompress, input: &BitData) -> TracedData
     algorithm.decompress_traced(&input.bits).into()
 }
 
-/// LZ77 compression
+/// LZ77 compression with a window measured in bytes
 #[wasm_bindgen]
 pub struct Lz77 {
     inner: lz77::LZ77,
@@ -131,10 +131,15 @@ pub struct Lz77 {
 #[wasm_bindgen]
 impl Lz77 {
     #[wasm_bindgen(constructor)]
-    pub fn new(window_size: usize) -> Lz77 {
-        Self {
-            inner: lz77::LZ77::new(window_size),
+    pub fn new(window_size: usize) -> Result<Lz77, JsError> {
+        if !(1..=lz77::LZ77::MAX_WINDOW_SIZE).contains(&window_size) {
+            return Err(JsError::new(
+                "Window size must be between 1 and 65536 bytes",
+            ));
         }
+        Ok(Self {
+            inner: lz77::LZ77::new(window_size),
+        })
     }
 
     pub fn compress(&self, input: Vec<u8>) -> BitData {
@@ -156,7 +161,7 @@ impl Lz77 {
     }
 }
 
-/// LZW compression
+/// LZW compression with a byte alphabet
 #[wasm_bindgen]
 pub struct Lzw {
     inner: lzw::LZW,
@@ -166,8 +171,8 @@ pub struct Lzw {
 impl Lzw {
     #[wasm_bindgen(constructor)]
     pub fn new(max_code_bits: usize) -> Result<Lzw, JsError> {
-        if !(1..=31).contains(&max_code_bits) {
-            return Err(JsError::new("max_code_bits must be between 1 and 31"));
+        if !(9..=31).contains(&max_code_bits) {
+            return Err(JsError::new("Max code bits must be between 9 and 31"));
         }
         Ok(Self {
             inner: lzw::LZW::new(max_code_bits),
@@ -201,7 +206,7 @@ mod tests {
 
     #[test]
     fn test_lz77_roundtrip() {
-        let lz77 = Lz77::new(64);
+        let lz77 = Lz77::new(64).unwrap();
         let compressed = lz77.compress(INPUT.to_vec());
         assert_eq!(lz77.decompress(&compressed), INPUT);
     }
